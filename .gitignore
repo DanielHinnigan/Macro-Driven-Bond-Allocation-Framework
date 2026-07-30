@@ -1,3 +1,4 @@
 src/DataConnector/clear_db.py
 __pycache__/
 .venv/
+.env

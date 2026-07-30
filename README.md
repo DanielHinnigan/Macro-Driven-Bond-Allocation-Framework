@@ -5,6 +5,8 @@ Before you begin, ensure you have the following installed on your machine:
 - **Python 3.9 or higher** – [Download here](https://www.python.org/downloads/)
 - **Git** (optional, if you are cloning this repository)
 
+An API key for accesing FRED must be created. Last checked, the following website can be used for creating a free API key: [FRED API](https://fred.stlouisfed.org/docs/api/api_key.html)
+
 ---
 
 ## Quick Start Guide
