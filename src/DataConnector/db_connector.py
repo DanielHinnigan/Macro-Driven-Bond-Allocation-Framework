@@ -106,8 +106,7 @@ class TimescaleConnector:
             cur.execute("""
                 CREATE TABLE IF NOT EXISTS treasury_yields (
                     symbol VARCHAR(10) NOT NULL,
-                    time TIMESTAMPTZ NOT NULL,
-                    maturity_years DECIMAL(5, 2),
+                    time DATE NOT NULL,
                     yield_percent DECIMAL(10, 6) NOT NULL
                 );
             """)
@@ -162,23 +161,19 @@ class TimescaleConnector:
         if df.empty:
             return
         
-        required = ['symbol', 'time', "maturity_years", 'yield_percent']
+        required = ['symbol', 'time', 'yield_percent']
         for col in required:
             if col not in df.columns:
                 raise ValueError(f"Treasury DataFrame missing: {col}")
-
-        # Ensure UTC is used
-        df = self._ensure_utc(df)
 
         # Append
         tuples = list(df.itertuples(index=False, name=None))
         
         with self._get_cursor() as cur:
             sql = """
-                INSERT INTO treasury_yields (symbol, time, maturity_years, yield_percent)
+                INSERT INTO treasury_yields (symbol, time, yield_percent)
                 VALUES %s
                 ON CONFLICT (symbol, time) DO UPDATE SET
-                    maturity_years = EXCLUDED.maturity_years,
                     yield_percent = EXCLUDED.yield_percent;
             """
             execute_values(cur, sql, tuples, page_size=1000)

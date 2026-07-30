@@ -1,6 +1,7 @@
 import requests
 import logging
 from typing import Optional, List, Dict
+import pandas as pd
 
 from ..config import settings
 
@@ -14,13 +15,13 @@ class FREDConnector():
 
         self._codes = yield_codes if yield_codes else settings.YIELD_CODES
 
-    def get_yield_curves(self) -> Dict:
+    def get_yield_curves(self) -> pd.DataFrame:
         """
         Extracts the most recent yields for set codes.
 
         :param None:
 
-        :return: List of yield curves if succesfull. Otherwise, None.
+        :return: Dataframe of yields. Dataframe is empty upon failure.
         """
 
         # Define URL and parameters for request
@@ -34,7 +35,7 @@ class FREDConnector():
         } for code in self._codes]
 
         # Return values
-        ret = {}
+        ret = []
 
         # Make requests
         for p in params:
@@ -47,16 +48,22 @@ class FREDConnector():
                 Yield request failed for params = {p}. 
                 Function will return None
                 Error: {e}""")
-                return None
+                return pd.DataFrame()
 
             # Extract usefull data
             data = response.json()
             y = data["observations"][0]["value"]
             date = data["observations"][0]["date"]
 
-            ret[p["series_id"]] = {
-                "yield": y,
-                "date": date
-            }
+            # Format to form expected by DB
+            ret.append({
+                "symbol": p["series_id"],
+                "time": date,
+                "yield_percent": y,
+            })
 
-        return ret
+        # Convert to dataframe
+        df = pd.DataFrame(ret)
+        df["time"] = pd.to_datetime(df["time"]).dt.date
+
+        return df

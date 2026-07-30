@@ -5,7 +5,8 @@ import threading
 import time
 
 from .yfinance_connector import YFinanceConnector
-from .db_connector import  TimescaleConnector
+from .db_connector import TimescaleConnector
+from .fred_connector import FREDConnector
 
 # Set up logger for this module
 logger = logging.getLogger(__name__)
@@ -25,6 +26,7 @@ class Connector:
         # Connectors
         self._sql_connector = TimescaleConnector()
         self._etf_connector = YFinanceConnector(tickers)
+        self._fred_connector = FREDConnector()
 
         # Threads
         self._running = False
@@ -112,6 +114,10 @@ class Connector:
                 break
 
             # Fetch & Update Yield Curve
+            yields = self._fred_connector.get_yield_curves()
+            if yields.empty:
+                logger.debug("Valid yields")
+                self._sql_connector.ingest_treasury()
 
             # Wait (or stop if close() is called)
             if self._stop_event.wait(timeout=self._interval_ms/1000.0):
