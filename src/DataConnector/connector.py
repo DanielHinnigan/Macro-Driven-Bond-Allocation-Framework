@@ -1,9 +1,14 @@
 import numpy as np
 from typing import Optional, Dict, List
+import logging
+import threading
+import time
 
 from .yfinance_connector import YFinanceConnector
 from .db_connector import  TimescaleConnector
 
+# Set up logger for this module
+logger = logging.getLogger(__name__)
 
 class Connector:
     """
@@ -17,20 +22,43 @@ class Connector:
         self,
         tickers: Optional[List[str]] = None
     ):
-        self.sql_connector = TimescaleConnector()
+        # Connectors
+        self._sql_connector = TimescaleConnector()
         self._etf_connector = YFinanceConnector(tickers)
-        
-        return
+
+        # Threads
+        self._running = False
+        self._thread: Optional[threading.Thread] = None
+        self._interval_ms = 10_000
+        self._stop_event = threading.Event() # Used for closing the instance
+
 
     # ================================================================
     #   MAIN INTERFACE FUNCTIONS
     # ================================================================
     
-    def start(self):
-        self.sql_connector.initialize_schema()
+    def start(self, interval_ms: Optional[int] = None):
+        """
+        Starts the connector. 
+        Database is initialized and the background thread fetching ETF prices and yield curves
+        is initialized.
+
+        Args:
+            interval_ms: If given, set the update timer to interval_ms.
+            Otherwise, use 10_000 ms.
+        """
+        # Update internal parameters
+        if interval_ms:
+            self._interval_ms = interval_ms
+
+        # Start various connectors
+        self._sql_connector.initialize_schema()
         self._start_background_thread()
 
     def close(self):
+        """
+        Stops the connector by closing down the background thread.
+        """
         self._stop_background_thread()
 
     # ================================================================
@@ -38,34 +66,53 @@ class Connector:
     # ================================================================
 
     def _start_background_thread(self):
-        self._main_loop()
-        pass
+        if self._thread and self._thread.is_alive():
+            logger.info("Background calibration already running.")
+            return
+
+        # Start thread
+        self._stop_event.clear()
+        self._thread = threading.Thread(target=self._main_loop, daemon=True)     
+        self._thread.start()
+        logger.info("Background thread started")
+
 
     def _stop_background_thread(self):
-        pass
+        if not self._thread:
+            logger.info("No background calibration thread running.")
+            return
+
+        # Stop thread
+        self._stop_event.set()
+        self._thread.join(timeout=10.) # Give 1 minute for the thread to stop
+
+        # Check if the thread is alive
+        if self._thread.is_alive():
+            logger.warning("""
+            Thread did not close within a 1 minute time interval.
+            The thread reference is kept to prevent a new thread from being started.
+            """)
+        else:
+            self._thread = None
+            logger.info("Background thread stopped.")
+
 
     # ================================================================
     #   MAIN INTERNAL LOOP
     # ================================================================
 
     def _main_loop(self):
-        #self._fetch_treasury_yields() to be implemented
+        while not self._stop_event.is_set():
+            # Fetch & Update Prices
+            prices = self._etf_connector.fetch_etf_prices()
+            self._sql_connector.ingest_etf(prices)
 
-        # Fetch & Update Prices
-        prices = self._etf_connector.fetch_etf_prices()
-        self.sql_connector.ingest_etf(prices)
-        print("done")
+            # Check stop condition between long operations
+            if self._stop_event.is_set():
+                break
 
+            # Fetch & Update Yield Curve
 
-        return
-
-    # ================================================================
-    #   SQL INTERNAL FUNCTIONS
-    # ================================================================
-
-    def _establish_sql_connection(self):
-        pass
-
-    # ================================================================
-    #   SOURCING INTERNAL FUNCTIONS
-    # ================================================================
+            # Wait (or stop if close() is called)
+            if self._stop_event.wait(timeout=self._interval_ms/1000.0):
+                break
