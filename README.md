@@ -13,7 +13,7 @@ An API key for accesing FRED must be created. Last checked, the following websit
 
 ### 1. Clone the Repository (or download the files)
 ```bash
-git clone <your-repo-url>
+git clone https://github.com/DanielHinnigan/Macro-Driven-Bond-Allocation-Framework.git
 cd MarketRegimeSystematic
 ```
 

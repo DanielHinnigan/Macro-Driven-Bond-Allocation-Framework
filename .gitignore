@@ -1,4 +1,5 @@
 src/DataConnector/clear_db.py
+src/DataConnector/drop_column.py
 __pycache__/
 .venv/
 .env

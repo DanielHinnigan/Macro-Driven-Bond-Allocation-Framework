@@ -115,9 +115,10 @@ class Connector:
 
             # Fetch & Update Yield Curve
             yields = self._fred_connector.get_yield_curves()
-            if yields.empty:
-                logger.debug("Valid yields")
-                self._sql_connector.ingest_treasury()
+
+            if not yields.empty:
+                logger.info("Valid yields")
+                self._sql_connector.ingest_treasury(yields)
 
             # Wait (or stop if close() is called)
             if self._stop_event.wait(timeout=self._interval_ms/1000.0):
